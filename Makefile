@@ -1,6 +1,6 @@
 # Build, test, and install the utility programs.
 
-PREFIX ?= $(HOME)/.local
+PREFIX ?= /usr/local
 DESTDIR ?=
 GO ?= go
 
@@ -11,11 +11,16 @@ all: build
 build:
 	$(GO) build -o bin/vimcat ./cmd/vimcat
 	$(GO) build -o bin/llamactl ./cmd/llamactl
+	$(GO) build -o bin/dotsync ./cmd/dotsync
 
 install: build
 	install -d $(DESTDIR)$(PREFIX)/bin
 	install -m 755 bin/vimcat $(DESTDIR)$(PREFIX)/bin/vimcat
 	install -m 755 bin/llamactl $(DESTDIR)$(PREFIX)/bin/llamactl
+	install -m 755 bin/dotsync $(DESTDIR)$(PREFIX)/bin/dotsync
+	install -d $(DESTDIR)$(PREFIX)/share/bash-completion/completions
+	install -m 644 internal/dotsync/dotsync.bash \
+		$(DESTDIR)$(PREFIX)/share/bash-completion/completions/dotsync.bash
 
 test:
 	$(GO) test ./...

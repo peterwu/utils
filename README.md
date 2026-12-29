@@ -37,22 +37,45 @@ running router. A port of the Python `llamactl` from my dotfiles
   subsystem: CLI, service, router client, GGUF parsing, Hugging Face
   cache lookup, memory fit, and preset editing.
 
+### dotsync
+
+Sync a dotfiles repository to the real locations of its files. A Go
+port of the Python `dotsync` from my dotfiles (`dotsync/dotsync.py`):
+it copies files rather than creating symlinks, honors the repository
+`.gitignore`, and uses only the standard library.
+
+- Commands: `status`, `diff`, `push`, `pull`, `mask`, `unmask`,
+  `add`, and `purge`.
+- Key options: `--to`, `--for`, `-n`/`--dry-run`, `-f`/`--force`, and
+  `-x`/`--exclude`.
+- Config discovery: `dotsync.ini` next to the binary, otherwise
+  `$XDG_CONFIG_HOME/dotsync/dotsync.ini`, with `XDG_CONFIG_HOME`
+  defaulting to `~/.config`. `masks.json` lives under
+  `$XDG_STATE_HOME/dotsync/`, with `XDG_STATE_HOME` defaulting to
+  `~/.local/state`; `state.json` and backups always live under
+  `~/.local/state/dotsync/`.
+- Layout: `cmd/dotsync`, `internal/dotsync`, and the bash completion
+  `internal/dotsync/dotsync.bash` (installed under
+  `share/bash-completion/completions`).
+
 ## Build and install
 
     make build        # binaries in bin/
-    make install      # into $(PREFIX)/bin, default ~/.local/bin
+    make install      # into $(PREFIX)/bin, default /usr/local/bin
     make test         # unit and CLI tests
     make lint         # go vet, gofmt, and the 80-column check
     make check-cross  # compile for linux/amd64 and darwin/arm64
 
-Both programs replace Python scripts in my dotfiles. The dotfiles
-copies stay in place (and deployed via dotsync) until the Go binaries
-are installed and the switch-over is done separately.
+All three programs replace Python scripts in my dotfiles. The dotfiles
+copies stay in place (deployed with dotsync) until the Go binaries are
+installed and the switch-over is done separately; dotsync itself is now
+also built and installed from here, along with its bash completion.
 
 ## Design notes
 
-Both programs are faithful ports of their Python originals: same CLI
-flags, behavior, output, and exit codes. Two deliberate differences:
+All three programs are faithful ports of their Python originals: same
+CLI flags, behavior, output, and exit codes. Two deliberate
+differences:
 
 - The llamactl help text is Go-idiomatic (a `flag.FlagSet` per
   subcommand) instead of a byte-for-byte copy of Python's argparse
@@ -64,4 +87,5 @@ flags, behavior, output, and exit codes. Two deliberate differences:
 
 External dependencies are unchanged from the Python versions: vimcat
 needs `vim` and `cat`, llamactl needs `llama` plus `launchctl`
-(macOS) or `systemctl` and `journalctl` (Linux).
+(macOS) or `systemctl` and `journalctl` (Linux), and dotsync has no
+external dependencies.
