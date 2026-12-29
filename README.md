@@ -77,9 +77,11 @@ All three programs are faithful ports of their Python originals: same
 CLI flags, behavior, output, and exit codes. Two deliberate
 differences:
 
-- The llamactl help text is Go-idiomatic (a `flag.FlagSet` per
-  subcommand) instead of a byte-for-byte copy of Python's argparse
-  output, but it captures the same help content.
+- The llamactl help text is Go-idiomatic instead of a byte-for-byte
+  copy of Python's argparse output, but its custom
+  argparse-compatible parser accepts option abbreviations, prints
+  Python-style errors, and exits 2 on parse errors, and it captures
+  the same help content.
 - Platform-specific service handling lives in build-tagged files
   (`service_darwin.go`, `service_linux.go`), so both Linux and macOS
   are supported from one codebase; `make check-cross` keeps both
