@@ -6,7 +6,7 @@ const (
 	defaultModelsMax    = 0
 	defaultMemoryMargin = 1024
 	defaultFitTarget    = 1024
-	defaultSleepIdle    = 300
+	defaultSleepIdle    = 1800
 	defaultCtxCap       = 32768
 	osFloorMib          = 4096
 	agentLabel          = "local.llamactl.router"

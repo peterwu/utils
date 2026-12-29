@@ -225,7 +225,7 @@ func TestGoldenActionHelpIncludesAllFlags(t *testing.T) {
 					"--fit per device (default: 1024)",
 				"  --sleep-idle-seconds SLEEP_IDLE_SECONDS  "+
 					"idle seconds before unloading (default: "+
-					"300)",
+					"1800)",
 				"  --spec-default  pass --spec-default to "+
 					"llama serve (default: true)",
 				"  --no-spec-default  omit --spec-default from "+

@@ -169,7 +169,7 @@ func TestLinuxBackendUnitArgsAndEnv(t *testing.T) {
 		llamaPath, "serve", "--host", "127.0.0.1",
 		"--port", "10099", "--models-preset", absPreset,
 		"--models-max", "0", "--models-memory-margin", "1024",
-		"--fit-target", "1024", "--sleep-idle-seconds", "300",
+		"--fit-target", "1024", "--sleep-idle-seconds", "1800",
 		"--spec-default",
 	}
 	if got := b.arguments(); !slices.Equal(got, wantArgs) {
