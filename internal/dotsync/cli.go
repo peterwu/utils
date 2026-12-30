@@ -53,7 +53,7 @@ var flagSpecs = []flagSpec{
 }
 
 var commands = []string{
-	"status", "diff", "push", "pull",
+	"status", "diff", "push", "pull", "merge",
 	"mask", "unmask", "add", "purge",
 }
 
@@ -73,6 +73,9 @@ Commands (only the listed switches apply):
       Copy repo -> system.
   pull [FILTER ...] [-n] [-f] [-x TEXT ...]
       Copy system -> repo.
+  merge [FILTER ...] [-n] [-x TEXT ...]
+      Merge files changed on both sides into the repo copy with
+      conflict markers; resolve them, then push -f.
   mask NAME ...
       Hide NAME(s) from syncing on this machine (local only).
   unmask NAME ...
@@ -83,18 +86,18 @@ Commands (only the listed switches apply):
       Delete NAME(s) from repo, system, and dotsync.ini.
 
 Options:
-  -n, --dry-run       Show what push/pull/add would do, or what purge would
-                      delete, without doing it.
+  -n, --dry-run       Show what push/pull/add/merge would do, or what
+                      purge would delete, without doing it.
   -f, --force         Overwrite even if the other side would lose changes;
                       for purge, skip the confirmation prompt.
-  -x, --exclude TEXT  For status/diff/push/pull: skip every path containing
-                      TEXT; repeat the option for each TEXT.
+  -x, --exclude TEXT  For status/diff/push/pull/merge: skip every path
+                      containing TEXT; repeat the option for each TEXT.
   --to REPO_PATH      For add: destination repo path, relative to the repo.
   --for linux|macos   For add: ini section (default: all).
   -h, --help          Show this help message and exit.
 
 Arguments:
-  FILTER       Match repo paths and system paths for status/diff/push/pull.
+  FILTER       Match repo and system paths for status/diff/push/pull/merge.
   NAME         Ini key(s) such as bat/config or a folder like kitty.
   SYSTEM_PATH  Existing file or folder outside the repo (not a symlink).
 
@@ -102,6 +105,7 @@ Examples:
   dotsync status
   dotsync push -n
   dotsync push bashrc tmux -f
+  dotsync merge bashrc
   dotsync add ~/.config/foo --to foo
   dotsync add ~/.config/foo/linux.conf --to foo/linux.conf --for linux
   dotsync add ~/.bashrc.d/70-git.sh --to bash/bashrc.d/70-git.sh
@@ -109,7 +113,8 @@ Examples:
 
 Nothing is ever permanently deleted: push/pull never delete anything, and
 purge first moves content to the backups folder. Files changed on both
-sides (or never synced and different) are skipped unless you pass --force.
+sides (or never synced and different) are skipped unless you pass --force;
+merge instead combines them into the repo copy, marking conflicts.
 Masks are per-machine and stored outside the repo, so the checked-in
 dotsync.ini stays shared.
 `

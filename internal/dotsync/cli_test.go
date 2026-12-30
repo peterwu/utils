@@ -118,14 +118,16 @@ func TestCLIParseErrors(t *testing.T) {
 			args: []string{"frob"},
 			msg: "argument command: invalid choice: 'frob' " +
 				"(choose from 'status', 'diff', 'push', " +
-				"'pull', 'mask', 'unmask', 'add', 'purge')",
+				"'pull', 'merge', 'mask', 'unmask', " +
+				"'add', 'purge')",
 		},
 		{
 			name: "unknown command with flag",
 			args: []string{"frob", "--bad"},
 			msg: "argument command: invalid choice: 'frob' " +
 				"(choose from 'status', 'diff', 'push', " +
-				"'pull', 'mask', 'unmask', 'add', 'purge')",
+				"'pull', 'merge', 'mask', 'unmask', " +
+				"'add', 'purge')",
 		},
 		{
 			name: "unknown long flag",

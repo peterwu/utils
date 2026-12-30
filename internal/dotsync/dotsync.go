@@ -75,6 +75,14 @@ func (a *app) dispatch(cmd *command) (int, error) {
 		if err := runSync(a, ctx, cmd); err != nil {
 			return 1, err
 		}
+	case "merge":
+		ctx, err := a.loadContext()
+		if err != nil {
+			return 1, err
+		}
+		if err := runMerge(a, ctx, cmd); err != nil {
+			return 1, err
+		}
 	case "mask", "unmask":
 		ctx, err := a.loadContext()
 		if err != nil {

@@ -27,7 +27,7 @@ _dotsync_repo() {
 
 _dotsync() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
-    local commands="status diff push pull mask unmask add purge"
+    local commands="status diff push pull merge mask unmask add purge"
     local ini cmd="" word words="" line
     COMPREPLY=()
     ini=$(_dotsync_ini "${COMP_WORDS[0]}")
@@ -55,6 +55,7 @@ _dotsync() {
                 words="-h --help"
                 case $cmd in
                     push|pull) words+=" -n --dry-run -f --force -x --exclude" ;;
+                    merge) words+=" -n --dry-run -x --exclude" ;;
                     status|diff) words+=" -x --exclude" ;;
                     purge) words+=" -n --dry-run -f --force" ;;
                     add) words+=" -n --dry-run --to --for" ;;

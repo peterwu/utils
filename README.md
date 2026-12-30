@@ -73,10 +73,13 @@ port of the Python `dotsync` from my dotfiles (`dotsync/dotsync.py`):
 it copies files rather than creating symlinks, honors the repository
 `.gitignore`, and uses only the standard library.
 
-- Commands: `status`, `diff`, `push`, `pull`, `mask`, `unmask`,
-  `add`, and `purge`.
+- Commands: `status`, `diff`, `push`, `pull`, `merge`, `mask`,
+  `unmask`, `add`, and `purge`.
 - Key options: `--to`, `--for`, `-n`/`--dry-run`, `-f`/`--force`, and
   `-x`/`--exclude`.
+- `merge` combines files changed on both sides into the repo copy with
+  conflict markers, leaving the system file untouched; resolve, then
+  `push -f`.
 - Config discovery: `dotsync.ini` next to the binary, otherwise
   `$XDG_CONFIG_HOME/dotsync/dotsync.ini`, with `XDG_CONFIG_HOME`
   defaulting to `~/.config`. `masks.json` lives under
