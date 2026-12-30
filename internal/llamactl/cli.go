@@ -29,6 +29,7 @@ type command struct {
 	skipDownload  bool
 	dryRun        bool
 	explicitPaths bool
+	keepAwake     bool
 }
 
 type parseError struct {
@@ -96,6 +97,7 @@ const serviceInitUsage = `usage: llamactl service init [-h] ` +
                              [--fit-target FIT_TARGET]
                              ` +
 	`[--sleep-idle-seconds SLEEP_IDLE_SECONDS]
+                             [--keep-awake on|off]
                              [--spec-default] [--no-spec-default]
 `
 
@@ -202,6 +204,10 @@ func serviceInitSpec() *actionSpec {
 				kind:    flagInt,
 				help: "idle seconds before unloading (default: " +
 					strconv.Itoa(defaultSleepIdle) + ")"},
+			{name: "keep-awake", metavar: "on|off",
+				kind: flagString,
+				help: "prevent idle sleep while a model is " +
+					"loading or loaded (macOS, default: off)"},
 			{name: "spec-default", kind: flagBool,
 				boolValue: true,
 				help: "pass --spec-default to llama serve " +
@@ -218,6 +224,7 @@ func serviceInitSpec() *actionSpec {
 			c.memoryMargin = defaultMemoryMargin
 			c.fitTarget = defaultFitTarget
 			c.sleepIdle = defaultSleepIdle
+			c.keepAwake = false
 			c.specDefault = true
 		},
 	}
@@ -452,6 +459,8 @@ func applyFlag(cmd *command, spec flagSpec, value string) error {
 			return err
 		}
 		cmd.sleepIdle = n
+	case "keep-awake":
+		cmd.keepAwake = value == "on"
 	case "spec-default":
 		cmd.specDefault = spec.boolValue
 	case "no-spec-default":
@@ -606,6 +615,19 @@ func parseAction(level, action string, args []string,
 							pyReprString(value)),
 					}}
 				}
+			}
+			if flag.name == "keep-awake" &&
+				value != "on" && value != "off" {
+				return actionParseResult{err: &parseError{
+					usage:   spec.usage,
+					context: spec.path,
+					msg: fmt.Sprintf(
+						"argument --%s: invalid "+
+							"choice: %s (choose "+
+							"from 'on', 'off')",
+						flag.name,
+						pyReprString(value)),
+				}}
 			}
 			if err := applyFlag(cmd, *flag, value); err != nil {
 				return actionParseResult{err: &parseError{

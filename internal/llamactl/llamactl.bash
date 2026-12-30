@@ -44,6 +44,9 @@ _llamactl() {
             return ;;
         --host|--port|--ctx|--models-max|--models-memory-margin|--fit-target|--fit-target-mib|--sleep-idle-seconds)
             return ;;
+        --keep-awake)
+            COMPREPLY=($(compgen -W "on off" -- "$cur"))
+            return ;;
     esac
 
     if (( i == 1 )); then
@@ -56,7 +59,7 @@ _llamactl() {
         esac
     else
         case "$cmd $action" in
-            "service init")   opts="--host --port --preset --models-max --models-memory-margin --fit-target --sleep-idle-seconds --spec-default --no-spec-default" ;;
+            "service init")   opts="--host --port --preset --models-max --models-memory-margin --fit-target --sleep-idle-seconds --keep-awake --spec-default --no-spec-default" ;;
             "service status") opts="--host --port" ;;
             "service "*)      ;;
             "conductor init") opts="--config" ;;

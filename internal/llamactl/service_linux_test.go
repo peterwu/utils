@@ -495,6 +495,28 @@ func TestLinuxUnitActiveAndLogHint(t *testing.T) {
 	}
 }
 
+func TestLinuxServiceInitKeepAwakeRejected(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	tools := newFakeLinuxTools(t)
+	preset := filepath.Join(home, "models.ini")
+	out, errText, rc := runPlatformTestApp(
+		"service", "init", "--preset", preset,
+		"--keep-awake", "on")
+	wantErr := "error: --keep-awake is only supported on macOS\n"
+	if rc != 1 || out != "" || errText != wantErr {
+		t.Errorf("rc=%d out=%q err=%q want=%q",
+			rc, out, errText, wantErr)
+	}
+	if _, err := os.Stat(unitPath(routerSpec())); !os.IsNotExist(err) {
+		t.Errorf("unit file exists: %v", err)
+	}
+	if log := readLog(t, tools.log); log != "" {
+		t.Errorf("systemctl log = %q, want empty", log)
+	}
+}
+
 func TestLinuxPrintModelsStatusUsesInstalledUnit(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

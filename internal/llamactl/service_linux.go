@@ -3,6 +3,7 @@
 package llamactl
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -93,6 +94,10 @@ func lingerHint(a *app, spec *serviceSpec) {
 }
 
 func systemdInit(a *app, opts *command) (int, error) {
+	if opts.keepAwake {
+		return 0, errors.New(
+			"--keep-awake is only supported on macOS")
+	}
 	spec := routerSpec()
 	args, err := routerArgs(opts)
 	if err != nil {

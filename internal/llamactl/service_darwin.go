@@ -3,15 +3,20 @@
 package llamactl
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 )
 
-var runningRE = regexp.MustCompile(`(?m)^\tstate = running$`)
+var (
+	runningRE  = regexp.MustCompile(`(?m)^\tstate = running$`)
+	agentPIDRE = regexp.MustCompile(`(?m)^\tpid = (\d+)$`)
+)
 
 type darwinBackend struct{ spec *serviceSpec }
 
@@ -193,6 +198,18 @@ func darwinInit(a *app, opts *command) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if opts.keepAwake {
+		if _, err := exec.LookPath("caffeinate"); err != nil {
+			return 0, errors.New(
+				"`caffeinate` not found on PATH")
+		}
+		self, err := os.Executable()
+		if err != nil {
+			return 0, fmt.Errorf(
+				"cannot locate llamactl executable: %w", err)
+		}
+		args = append([]string{self, "__keep-awake"}, args...)
+	}
 	if err := unloadAgent(a, spec); err != nil {
 		return 0, err
 	}
@@ -275,7 +292,7 @@ func darwinRestart(a *app, b serviceBackend) (int, error) {
 var statusLineRE = regexp.MustCompile(
 	`^\t(state|pid|last exit code) = `)
 
-func darwinStatusFor(a *app, spec *serviceSpec) (int, error) {
+func darwinAgentStatus(a *app, spec *serviceSpec) cmdResult {
 	proc := launchctl("print", launchdTarget(spec))
 	if proc.code == 0 {
 		fmt.Fprintf(a.out, "LaunchAgent %s: loaded\n", spec.label)
@@ -287,11 +304,74 @@ func darwinStatusFor(a *app, spec *serviceSpec) (int, error) {
 	} else {
 		fmt.Fprintf(a.out, "LaunchAgent %s: not loaded\n", spec.label)
 	}
-	return proc.code, nil
+	return proc
 }
 
-func darwinStatus(a *app) (int, error) {
-	return darwinStatusFor(a, routerSpec())
+func darwinStatusFor(a *app, spec *serviceSpec) (int, error) {
+	return darwinAgentStatus(a, spec).code, nil
+}
+
+func caffeinateChildPID(parentPID string) (string, bool) {
+	res, err := runCapture("pgrep",
+		[]string{"-P", parentPID, "caffeinate"})
+	if err != nil || res.code >= 2 {
+		return "", false
+	}
+	if res.code == 1 {
+		return "", true
+	}
+	fields := strings.Fields(res.stdout)
+	if len(fields) == 0 {
+		return "", true
+	}
+	return fields[0], true
+}
+
+func darwinKeepAwakeStatus(a *app, b serviceBackend,
+	proc cmdResult) {
+	args := b.arguments()
+	if len(args) < 2 || args[1] != "__keep-awake" {
+		fmt.Fprintln(a.out, "keep-awake: off")
+		return
+	}
+	pid := ""
+	if proc.code == 0 {
+		if m := agentPIDRE.FindStringSubmatch(proc.stdout); m != nil {
+			pid = m[1]
+		}
+	}
+	if pid == "" || pid == "0" {
+		fmt.Fprintln(a.out, "keep-awake: on")
+		return
+	}
+	child, known := caffeinateChildPID(pid)
+	if !known {
+		fmt.Fprintln(a.out, "keep-awake: on (state unknown)")
+		return
+	}
+	if child == "" {
+		fmt.Fprintln(a.out, "keep-awake: on (inactive)")
+		return
+	}
+	res, err := runCapture("pmset", []string{"-g", "assertions"})
+	if err != nil || res.code != 0 {
+		fmt.Fprintln(a.out, "keep-awake: on (state unknown)")
+		return
+	}
+	if strings.Contains(res.stdout,
+		"pid "+child+"(caffeinate)") {
+		fmt.Fprintln(a.out,
+			"keep-awake: on (active, preventing idle sleep)")
+		return
+	}
+	fmt.Fprintln(a.out, "keep-awake: on (inactive)")
+}
+
+func darwinStatus(a *app, b serviceBackend) (int, error) {
+	spec := routerSpec()
+	proc := darwinAgentStatus(a, spec)
+	darwinKeepAwakeStatus(a, b, proc)
+	return proc.code, nil
 }
 
 func darwinConductorInit(a *app, opts *command) (int, error) {
@@ -403,5 +483,5 @@ func (d *darwinBackend) runService(a *app, action string,
 	case "restart":
 		return darwinRestart(a, d)
 	}
-	return darwinStatus(a)
+	return darwinStatus(a, d)
 }

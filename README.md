@@ -42,9 +42,26 @@ support.
   is absolute, else `~/.config/conductor/conductor.json`. Missing or
   invalid JSON falls back to `127.0.0.1:18686`; a malformed `listen`
   value is an error.
+- Keep-awake: `llamactl service init --keep-awake on|off` (macOS
+  only, default off; Linux rejects `on`). With it on, the LaunchAgent
+  runs an internal `llamactl __keep-awake` wrapper that polls the
+  router's `/v1/models` every 10 seconds and holds a `caffeinate -i -w`
+  assertion while any model is `loading` or `loaded`, releasing it
+  when every model is `sleeping` or `unloaded`. `service status` adds
+  one of `keep-awake: off`, `keep-awake: on` (not running),
+  `keep-awake: on (active, preventing idle sleep)`,
+  `keep-awake: on (inactive)`, or `keep-awake: on (state unknown)`.
+  Known limits: closing the lid or choosing Sleep still sleeps; a
+  loaded model counts as in use until idle for
+  `--sleep-idle-seconds` (indefinitely if idle sleeping is disabled);
+  a model waking from sleeping may not be detected until it finishes
+  reloading; re-running `init` resets omitted flags and saves `LLAMA_`
+  and `HF_` variables from the current shell only; the agent stores the
+  `llamactl` path, so re-run `init` if the binary moves.
 - Requirements: `llama` (Homebrew `llama.cpp`) on `PATH` for the
   router; `conductor` on `PATH` for `conductor init`; macOS or Linux
-  for service and conductor management.
+  for service and conductor management; `caffeinate` on `PATH` for
+  `--keep-awake on`.
 - Layout: `cmd/llamactl`, `internal/llamactl` with one file per
   subsystem: CLI, service, conductor, router client, GGUF parsing,
   Hugging Face cache lookup, memory fit, and preset editing.
@@ -116,5 +133,6 @@ differences:
 
 External dependencies: vimcat needs `vim` and `cat`, llamactl needs
 `llama` plus `launchctl` (macOS) or `systemctl` and `journalctl`
-(Linux), plus `conductor` on `PATH` for `conductor init`, and dotsync
-has no external dependencies.
+(Linux), plus `conductor` on `PATH` for `conductor init`, plus
+`caffeinate` on macOS for `--keep-awake on`, and dotsync has no
+external dependencies.

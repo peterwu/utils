@@ -228,6 +228,9 @@ func TestGoldenActionHelpIncludesAllFlags(t *testing.T) {
 				"  --sleep-idle-seconds SLEEP_IDLE_SECONDS  "+
 					"idle seconds before unloading (default: "+
 					"1800)",
+				"  --keep-awake on|off  prevent idle sleep "+
+					"while a model is loading or loaded "+
+					"(macOS, default: off)",
 				"  --spec-default  pass --spec-default to "+
 					"llama serve (default: true)",
 				"  --no-spec-default  omit --spec-default from "+
@@ -390,6 +393,15 @@ func TestCLIParseErrors(t *testing.T) {
 			msg: "argument --port: expected one argument",
 		},
 		{
+			name: "bad keep-awake",
+			args: []string{
+				"service", "init", "--keep-awake", "maybe",
+			},
+			usage: serviceInitUsage, context: " service init",
+			msg: "argument --keep-awake: invalid choice: " +
+				"'maybe' (choose from 'on', 'off')",
+		},
+		{
 			name:  "bad ctx",
 			args:  []string{"model", "add", "--ctx", "abc", "foo/bar"},
 			usage: modelAddUsage, context: " model add",
@@ -499,6 +511,29 @@ func TestParseArgsAbbreviationsAndSeparator(t *testing.T) {
 		t.Errorf("spec-default: cmd=%#v err=%v", cmd, perr)
 	}
 
+	cmd, _, perr = parseArgs([]string{"service", "init"})
+	if perr != nil || cmd.keepAwake {
+		t.Errorf("keep-awake default: cmd=%#v err=%v", cmd, perr)
+	}
+	cmd, _, perr = parseArgs([]string{
+		"service", "init", "--keep-awake", "on",
+	})
+	if perr != nil || !cmd.keepAwake {
+		t.Errorf("keep-awake on: cmd=%#v err=%v", cmd, perr)
+	}
+	cmd, _, perr = parseArgs([]string{
+		"service", "init", "--keep-awake", "off",
+	})
+	if perr != nil || cmd.keepAwake {
+		t.Errorf("keep-awake off: cmd=%#v err=%v", cmd, perr)
+	}
+	cmd, _, perr = parseArgs([]string{
+		"service", "init", "--keep-awake=on",
+	})
+	if perr != nil || !cmd.keepAwake {
+		t.Errorf("keep-awake=on: cmd=%#v err=%v", cmd, perr)
+	}
+
 	cmd, _, perr = parseArgs([]string{
 		"model", "add", "--", "--ctx",
 	})
@@ -519,7 +554,8 @@ func TestServiceDispatchFakeBackend(t *testing.T) {
 		"service", "init", "--host", "0.0.0.0", "--port", "1_234",
 		"--preset", "~/p.ini", "--models-max", "2",
 		"--models-memory-margin", "3", "--fit-target", "4",
-		"--sleep-idle-seconds", "5", "--no-spec-default")
+		"--sleep-idle-seconds", "5", "--keep-awake", "on",
+		"--no-spec-default")
 	if rc != 0 || errOut != "" || out != "" {
 		t.Fatalf("rc=%d out=%q err=%q", rc, out, errOut)
 	}
@@ -531,7 +567,7 @@ func TestServiceDispatchFakeBackend(t *testing.T) {
 		call.opts.port != 1234 || call.opts.preset != "~/p.ini" ||
 		call.opts.modelsMax != 2 || call.opts.memoryMargin != 3 ||
 		call.opts.fitTarget != 4 || call.opts.sleepIdle != 5 ||
-		call.opts.specDefault {
+		!call.opts.keepAwake || call.opts.specDefault {
 		t.Errorf("call = %#v opts=%#v", call, call.opts)
 	}
 
@@ -546,7 +582,8 @@ func TestServiceDispatchFakeBackend(t *testing.T) {
 		opts.modelsMax != defaultModelsMax ||
 		opts.memoryMargin != defaultMemoryMargin ||
 		opts.fitTarget != defaultFitTarget ||
-		opts.sleepIdle != defaultSleepIdle || !opts.specDefault {
+		opts.sleepIdle != defaultSleepIdle || opts.keepAwake ||
+		!opts.specDefault {
 		t.Errorf("default opts = %#v", opts)
 	}
 }

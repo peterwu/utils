@@ -20,6 +20,10 @@ type app struct {
 	sleep func(time.Duration)
 	// modelTimeout overrides the model load/unload request timeout.
 	modelTimeout time.Duration
+	// keepAwakePoll overrides the __keep-awake poll interval.
+	keepAwakePoll time.Duration
+	// keepAwakeCommand overrides the caffeinate binary.
+	keepAwakeCommand string
 }
 
 func newApp() *app {
@@ -51,6 +55,9 @@ func Main(args []string) int {
 }
 
 func (a *app) run(args []string) (int, error) {
+	if len(args) > 0 && args[0] == "__keep-awake" {
+		return a.runKeepAwake(args[1:])
+	}
 	cmd, help, perr := parseArgs(args)
 	if perr != nil {
 		fmt.Fprint(a.err, perr.usage)
