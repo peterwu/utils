@@ -22,7 +22,8 @@ func TestWritePlistAndBackendRead(t *testing.T) {
 	t.Setenv("LLAMA_ARG_MODEL", "drop-me")
 	t.Setenv("HF_TOKEN", "tok")
 	t.Setenv("NOT_RELEVANT", "nope")
-	if err := writePlist([]string{"/bin/llama", "serve"}); err != nil {
+	if err := writePlist(routerSpec(),
+		[]string{"/bin/llama", "serve"}); err != nil {
 		t.Fatal(err)
 	}
 	plistPath := filepath.Join(home, "Library", "LaunchAgents",
@@ -95,7 +96,7 @@ func TestDarwinBackendMissingAndInvalidFiles(t *testing.T) {
 	if got := b.savedEnv(); len(got) != 0 {
 		t.Errorf("missing savedEnv = %#v", got)
 	}
-	if err := requireAgent(); err == nil ||
+	if err := requireAgent(routerSpec()); err == nil ||
 		err.Error() != "LaunchAgent not installed; run "+
 			"`llamactl service init` first" {
 		t.Fatalf("requireAgent err = %v", err)
@@ -251,7 +252,7 @@ func writeDarwinTestPlist(t *testing.T, host string, port int) {
 		"--port", strconv.Itoa(port),
 		"--models-preset", filepath.Join(homeDir(), "models.ini"),
 	}
-	if err := writePlist(args); err != nil {
+	if err := writePlist(routerSpec(), args); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -334,7 +335,7 @@ func TestDarwinServiceStartPaths(t *testing.T) {
 		out, errBuf, rc := runPlatformTestApp("service", "start")
 		want := "router running on http://" + host + ":" +
 			strconv.Itoa(port) + "\nlog: " +
-			agentLogPath() + "\n"
+			agentLogPath(routerSpec()) + "\n"
 		if rc != 0 || errBuf != "" || out != want {
 			t.Errorf("rc=%d out=%q err=%q want=%q",
 				rc, out, errBuf, want)
@@ -361,18 +362,18 @@ func TestDarwinServiceStartPaths(t *testing.T) {
 		out, errBuf, rc := runPlatformTestApp("service", "start")
 		want := "router running on http://" + host + ":" +
 			strconv.Itoa(port) + "\nlog: " +
-			agentLogPath() + "\n"
+			agentLogPath(routerSpec()) + "\n"
 		if rc != 0 || errBuf != "" || out != want {
 			t.Errorf("rc=%d out=%q err=%q want=%q",
 				rc, out, errBuf, want)
 		}
 		logText := readDarwinLog(t, tools.log)
 		if !hasDarwinLogLine(logText,
-			"load "+agentPlistPath()) {
+			"load "+agentPlistPath(routerSpec())) {
 			t.Errorf("missing load in %q", logText)
 		}
 		if !hasDarwinLogLine(logText,
-			"kickstart "+launchdTarget()) {
+			"kickstart "+launchdTarget(routerSpec())) {
 			t.Errorf("missing kickstart in %q", logText)
 		}
 		if got := readDarwinLog(t, tools.llamaLog); got !=
@@ -452,18 +453,18 @@ func TestDarwinServiceRestartPaths(t *testing.T) {
 		out, errBuf, rc := runPlatformTestApp("service", "restart")
 		want := "router running on http://" + host + ":" +
 			strconv.Itoa(port) + "\nlog: " +
-			agentLogPath() + "\n"
+			agentLogPath(routerSpec()) + "\n"
 		if rc != 0 || errBuf != "" || out != want {
 			t.Errorf("rc=%d out=%q err=%q want=%q",
 				rc, out, errBuf, want)
 		}
 		logText := readDarwinLog(t, tools.log)
 		if !hasDarwinLogLine(logText,
-			"load "+agentPlistPath()) {
+			"load "+agentPlistPath(routerSpec())) {
 			t.Errorf("missing load in %q", logText)
 		}
 		if !hasDarwinLogLine(logText,
-			"kickstart -k "+launchdTarget()) {
+			"kickstart -k "+launchdTarget(routerSpec())) {
 			t.Errorf("missing kickstart -k in %q", logText)
 		}
 	})
@@ -484,14 +485,14 @@ func TestDarwinServiceRestartPaths(t *testing.T) {
 		out, errBuf, rc := runPlatformTestApp("service", "restart")
 		want := "router running on http://" + host + ":" +
 			strconv.Itoa(port) + "\nlog: " +
-			agentLogPath() + "\n"
+			agentLogPath(routerSpec()) + "\n"
 		if rc != 0 || errBuf != "" || out != want {
 			t.Errorf("rc=%d out=%q err=%q want=%q",
 				rc, out, errBuf, want)
 		}
 		logText := readDarwinLog(t, tools.log)
 		if !hasDarwinLogLine(logText,
-			"kickstart -k "+launchdTarget()) {
+			"kickstart -k "+launchdTarget(routerSpec())) {
 			t.Errorf("missing kickstart -k in %q", logText)
 		}
 		for _, line := range strings.Split(logText, "\n") {
@@ -632,7 +633,7 @@ func TestDarwinStatusLineRegex(t *testing.T) {
 			t.Errorf("match %q = %v, want %v", line, got, want)
 		}
 	}
-	if !strings.Contains(agentLogPath(), "router.log") {
-		t.Errorf("agentLogPath = %q", agentLogPath())
+	if !strings.Contains(agentLogPath(routerSpec()), "router.log") {
+		t.Errorf("agentLogPath = %q", agentLogPath(routerSpec()))
 	}
 }

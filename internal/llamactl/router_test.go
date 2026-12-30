@@ -47,6 +47,8 @@ func TestConnectHostAndPortHelpers(t *testing.T) {
 	cases := map[string]string{
 		"0.0.0.0":   "127.0.0.1",
 		"::":        "[::1]",
+		"::1":       "[::1]",
+		"[::1]":     "[::1]",
 		"127.0.0.1": "127.0.0.1",
 		"localhost": "localhost",
 		"":          "",
@@ -56,6 +58,14 @@ func TestConnectHostAndPortHelpers(t *testing.T) {
 			t.Errorf("connectHost(%q) = %q, want %q",
 				input, got, want)
 		}
+	}
+	raw := routerURL(connectHost("::1"), 18999, "/health")
+	if raw != "http://[::1]:18999/health" {
+		t.Errorf("IPv6 router URL = %q", raw)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() != "::1" || u.Port() != "18999" {
+		t.Errorf("parse IPv6 router URL = %#v, %v", u, err)
 	}
 	port := freePort(t)
 	if portInUse("127.0.0.1", port) {
@@ -70,6 +80,17 @@ func TestConnectHostAndPortHelpers(t *testing.T) {
 		t.Errorf("active port %d not detected", active)
 	}
 	ln.Close()
+	if ln6, err := net.Listen("tcp6", "[::1]:0"); err == nil {
+		active6 := ln6.Addr().(*net.TCPAddr).Port
+		if !portInUse("::1", active6) {
+			t.Errorf("active IPv6 port %d not detected", active6)
+		}
+		if !portInUse("[::1]", active6) {
+			t.Errorf("active bracketed IPv6 port %d "+
+				"not detected", active6)
+		}
+		ln6.Close()
+	}
 }
 
 func TestRouterRequestPostHeadersAndDecode(t *testing.T) {

@@ -10,16 +10,25 @@ import (
 	"strings"
 )
 
-type linuxBackend struct{}
+type linuxBackend struct{ spec *serviceSpec }
 
-func newPlatformBackend(a *app) (serviceBackend, error) {
-	return &linuxBackend{}, nil
+func (l *linuxBackend) serviceSpec() *serviceSpec {
+	if l.spec != nil {
+		return l.spec
+	}
+	return routerSpec()
+}
+
+func newPlatformBackend(a *app, spec *serviceSpec) (serviceBackend,
+	error) {
+	return &linuxBackend{spec: spec}, nil
 }
 
 func (l *linuxBackend) tool() string { return "systemctl" }
 
 func (l *linuxBackend) logHint() string {
-	return fmt.Sprintf("journalctl --user -u %s", unitName)
+	return fmt.Sprintf("journalctl --user -u %s",
+		l.serviceSpec().unitName)
 }
 
 func systemctl(args ...string) (cmdResult, error) {
@@ -35,9 +44,9 @@ func systemctl(args ...string) (cmdResult, error) {
 	return proc, nil
 }
 
-func unitActive() bool {
+func unitActive(spec *serviceSpec) bool {
 	proc, err := runCapture("systemctl",
-		[]string{"--user", "is-active", "--quiet", unitName})
+		[]string{"--user", "is-active", "--quiet", spec.unitName})
 	if err != nil {
 		return false
 	}
@@ -45,7 +54,7 @@ func unitActive() bool {
 }
 
 func (l *linuxBackend) arguments() []string {
-	data, err := os.ReadFile(unitPath())
+	data, err := os.ReadFile(unitPath(l.serviceSpec()))
 	if err != nil {
 		return nil
 	}
@@ -57,14 +66,14 @@ func (l *linuxBackend) arguments() []string {
 }
 
 func (l *linuxBackend) savedEnv() map[string]string {
-	data, err := os.ReadFile(unitPath())
+	data, err := os.ReadFile(unitPath(l.serviceSpec()))
 	if err != nil {
 		return map[string]string{}
 	}
 	return parseUnitEnvironment(string(data))
 }
 
-func lingerHint(a *app) {
+func lingerHint(a *app, spec *serviceSpec) {
 	if _, err := exec.LookPath("loginctl"); err != nil {
 		return
 	}
@@ -75,26 +84,27 @@ func lingerHint(a *app) {
 		return
 	}
 	if strings.TrimSpace(proc.stdout) != "yes" {
-		fmt.Fprint(a.out,
+		fmt.Fprintf(a.out,
 			"note: systemd stops user services when your last "+
 				"session ends (e.g. SSH logout).\n"+
-				"      To keep the router running, run once: "+
-				"loginctl enable-linger\n")
+				"      To keep the %s running, run once: "+
+				"loginctl enable-linger\n", spec.name)
 	}
 }
 
 func systemdInit(a *app, opts *command) (int, error) {
+	spec := routerSpec()
 	args, err := routerArgs(opts)
 	if err != nil {
 		return 0, err
 	}
-	if fileExists(unitPath()) {
-		if _, err := systemctl("stop", unitName); err != nil {
+	if fileExists(unitPath(spec)) {
+		if _, err := systemctl("stop", spec.unitName); err != nil {
 			return 0, err
 		}
 	}
-	unit := buildUnit(args, routerEnv())
-	if err := writePrivate(unitPath(), []byte(unit)); err != nil {
+	unit := buildUnit(spec, args, spec.envPairs())
+	if err := writePrivate(unitPath(spec), []byte(unit)); err != nil {
 		return 0, err
 	}
 	if _, err := systemctl("daemon-reload"); err != nil {
@@ -102,32 +112,37 @@ func systemdInit(a *app, opts *command) (int, error) {
 	}
 	fmt.Fprintf(a.out,
 		"installed %s\nstart the router with: llamactl service start\n",
-		unitPath())
-	lingerHint(a)
+		unitPath(spec))
+	lingerHint(a, spec)
 	return 0, nil
 }
 
-func systemdStatus(a *app) (int, error) {
-	if !fileExists(unitPath()) {
-		fmt.Fprintf(a.out, "%s: not installed\n", unitName)
+func systemdStatusFor(a *app, spec *serviceSpec) (int, error) {
+	if !fileExists(unitPath(spec)) {
+		fmt.Fprintf(a.out, "%s: not installed\n", spec.unitName)
 		return 1, nil
 	}
-	active := unitActive()
+	active := unitActive(spec)
 	state := "not active"
 	if active {
 		state = "active"
 	}
-	fmt.Fprintf(a.out, "%s: %s\n", unitName, state)
+	fmt.Fprintf(a.out, "%s: %s\n", spec.unitName, state)
 	if active {
 		return 0, nil
 	}
 	return 3, nil
 }
 
+func systemdStatus(a *app) (int, error) {
+	return systemdStatusFor(a, routerSpec())
+}
+
 func systemdStop(a *app) (int, error) {
+	spec := routerSpec()
 	stopLegacyService()
-	if fileExists(unitPath()) {
-		if _, err := systemctl("stop", unitName); err != nil {
+	if fileExists(unitPath(spec)) {
+		if _, err := systemctl("stop", spec.unitName); err != nil {
 			return 0, err
 		}
 	}
@@ -135,32 +150,100 @@ func systemdStop(a *app) (int, error) {
 	return 0, nil
 }
 
+func linuxConductorInit(a *app, opts *command) (int, error) {
+	spec := conductorSpec()
+	args, err := conductorArgs(opts)
+	if err != nil {
+		return 0, err
+	}
+	if fileExists(unitPath(spec)) {
+		if _, err := systemctl("stop", spec.unitName); err != nil {
+			return 0, err
+		}
+	}
+	unit := buildUnit(spec, args, spec.envPairs())
+	if err := writePrivate(unitPath(spec), []byte(unit)); err != nil {
+		return 0, err
+	}
+	if _, err := systemctl("daemon-reload"); err != nil {
+		return 0, err
+	}
+	fmt.Fprintf(a.out,
+		"installed %s\nstart conductor with: llamactl conductor start\n",
+		unitPath(spec))
+	lingerHint(a, spec)
+	return 0, nil
+}
+
+func linuxConductorStop(a *app) (int, error) {
+	spec := conductorSpec()
+	if fileExists(unitPath(spec)) {
+		if _, err := systemctl("stop", spec.unitName); err != nil {
+			return 0, err
+		}
+	}
+	fmt.Fprintln(a.out, "conductor stopped")
+	return 0, nil
+}
+
 func (l *linuxBackend) runService(a *app, action string,
 	opts *command) (int, error) {
+	spec := l.serviceSpec()
+	if spec.name == "conductor" {
+		if action == "init" {
+			return linuxConductorInit(a, opts)
+		}
+		if action == "status" {
+			return systemdStatusFor(a, spec)
+		}
+		if action == "stop" {
+			return linuxConductorStop(a)
+		}
+		if !fileExists(unitPath(spec)) {
+			return 0, fmt.Errorf("systemd service not installed; "+
+				"run `llamactl %s init` first", spec.command())
+		}
+		host, port, err := a.conductorListen(opts)
+		if err != nil {
+			return 0, err
+		}
+		if action == "start" && !unitActive(spec) {
+			if portInUse(host, port) {
+				return 0, fmt.Errorf(
+					"port %d is already in use", port)
+			}
+		}
+		runCapture("systemctl",
+			[]string{"--user", "reset-failed", spec.unitName})
+		if _, err := systemctl(action, spec.unitName); err != nil {
+			return 0, err
+		}
+		return a.waitHealthy(l, spec, host, port), nil
+	}
 	if action == "init" {
 		return systemdInit(a, opts)
 	}
 	if action == "status" {
-		return systemdStatus(a)
+		return systemdStatusFor(a, spec)
 	}
 	if action == "stop" {
 		return systemdStop(a)
 	}
-	if !fileExists(unitPath()) {
-		return 0, fmt.Errorf("systemd service not installed; " +
-			"run `llamactl service init` first")
+	if !fileExists(unitPath(spec)) {
+		return 0, fmt.Errorf("systemd service not installed; "+
+			"run `llamactl %s init` first", spec.command())
 	}
 	host, port := a.agentAddress()
-	if action == "start" && !unitActive() {
+	if action == "start" && !unitActive(spec) {
 		stopLegacyService()
 		if portInUse(host, port) {
 			return 0, fmt.Errorf("port %d is already in use", port)
 		}
 	}
 	runCapture("systemctl",
-		[]string{"--user", "reset-failed", unitName})
-	if _, err := systemctl(action, unitName); err != nil {
+		[]string{"--user", "reset-failed", spec.unitName})
+	if _, err := systemctl(action, spec.unitName); err != nil {
 		return 0, err
 	}
-	return a.waitHealthy(l, host, port), nil
+	return a.waitHealthy(l, spec, host, port), nil
 }

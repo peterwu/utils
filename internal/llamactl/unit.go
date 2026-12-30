@@ -34,7 +34,7 @@ func unitUnquote(value string, execStart bool) string {
 	return value
 }
 
-func buildUnit(args []string, env []envPair) string {
+func buildUnit(spec *serviceSpec, args []string, env []envPair) string {
 	quoted := make([]string, len(args))
 	for i, arg := range args {
 		quoted[i] = strings.ReplaceAll(unitQuote(arg), "$", "$$")
@@ -47,7 +47,7 @@ func buildUnit(args []string, env []envPair) string {
 		envBuilder.WriteByte('\n')
 	}
 	return "[Unit]\n" +
-		"Description=llama.cpp router (managed by llamactl)\n\n" +
+		"Description=" + spec.unitDesc + "\n\n" +
 		"[Service]\n" +
 		"ExecStart=" + command + "\n" +
 		envBuilder.String() +

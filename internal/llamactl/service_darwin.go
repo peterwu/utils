@@ -13,22 +13,32 @@ import (
 
 var runningRE = regexp.MustCompile(`(?m)^\tstate = running$`)
 
-type darwinBackend struct{}
+type darwinBackend struct{ spec *serviceSpec }
 
-func newPlatformBackend(a *app) (serviceBackend, error) {
-	return &darwinBackend{}, nil
+func (d *darwinBackend) serviceSpec() *serviceSpec {
+	if d.spec != nil {
+		return d.spec
+	}
+	return routerSpec()
+}
+
+func newPlatformBackend(a *app, spec *serviceSpec) (serviceBackend,
+	error) {
+	return &darwinBackend{spec: spec}, nil
 }
 
 func (d *darwinBackend) tool() string { return "launchctl" }
 
-func (d *darwinBackend) logHint() string { return agentLogPath() }
+func (d *darwinBackend) logHint() string {
+	return d.serviceSpec().logPath()
+}
 
 func launchdDomain() string {
 	return fmt.Sprintf("gui/%d", os.Getuid())
 }
 
-func launchdTarget() string {
-	return launchdDomain() + "/" + agentLabel
+func launchdTarget(spec *serviceSpec) string {
+	return launchdDomain() + "/" + spec.label
 }
 
 func launchctl(args ...string) cmdResult {
@@ -39,12 +49,12 @@ func launchctl(args ...string) cmdResult {
 	return res
 }
 
-func agentLoaded() bool {
-	return launchctl("print", launchdTarget()).code == 0
+func agentLoaded(spec *serviceSpec) bool {
+	return launchctl("print", launchdTarget(spec)).code == 0
 }
 
-func agentRunning() bool {
-	proc := launchctl("print", launchdTarget())
+func agentRunning(spec *serviceSpec) bool {
+	proc := launchctl("print", launchdTarget(spec))
 	if proc.code != 0 {
 		return false
 	}
@@ -52,7 +62,8 @@ func agentRunning() bool {
 }
 
 func (d *darwinBackend) arguments() []string {
-	data, err := os.ReadFile(agentPlistPath())
+	spec := d.serviceSpec()
+	data, err := os.ReadFile(agentPlistPath(spec))
 	if err != nil {
 		return nil
 	}
@@ -86,7 +97,8 @@ func (d *darwinBackend) arguments() []string {
 }
 
 func (d *darwinBackend) savedEnv() map[string]string {
-	data, err := os.ReadFile(agentPlistPath())
+	spec := d.serviceSpec()
+	data, err := os.ReadFile(agentPlistPath(spec))
 	if err != nil {
 		return map[string]string{}
 	}
@@ -113,16 +125,17 @@ func (d *darwinBackend) savedEnv() map[string]string {
 	return env
 }
 
-func writePlist(args []string) error {
-	env := routerEnv()
+func writePlist(spec *serviceSpec, args []string) error {
+	env := spec.envPairs()
+	logPath := spec.logPath()
 	agent := map[string]any{
-		"Label":             agentLabel,
+		"Label":             spec.label,
 		"ProgramArguments":  args,
 		"WorkingDirectory":  homeDir(),
 		"RunAtLoad":         false,
 		"ProcessType":       "Interactive",
-		"StandardOutPath":   agentLogPath(),
-		"StandardErrorPath": agentLogPath(),
+		"StandardOutPath":   logPath,
+		"StandardErrorPath": logPath,
 	}
 	if len(env) > 0 {
 		envMap := make(map[string]any, len(env))
@@ -131,34 +144,34 @@ func writePlist(args []string) error {
 		}
 		agent["EnvironmentVariables"] = envMap
 	}
-	if err := os.MkdirAll(filepath.Dir(agentLogPath()), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o777); err != nil {
 		return err
 	}
 	data, err := marshalPlist(agent)
 	if err != nil {
 		return err
 	}
-	return writePrivate(agentPlistPath(), data)
+	return writePrivate(agentPlistPath(spec), data)
 }
 
-func unloadAgent(a *app) error {
-	if !agentLoaded() {
+func unloadAgent(a *app, spec *serviceSpec) error {
+	if !agentLoaded(spec) {
 		return nil
 	}
-	proc := launchctl("unload", agentPlistPath())
+	proc := launchctl("unload", agentPlistPath(spec))
 	for i := 0; i < 60; i++ {
-		if !agentLoaded() {
+		if !agentLoaded(spec) {
 			return nil
 		}
 		a.sleepFor(500 * time.Millisecond)
 	}
-	return fmt.Errorf("could not unload %s: %s", agentLabel,
+	return fmt.Errorf("could not unload %s: %s", spec.label,
 		strings.TrimSpace(proc.stderr))
 }
 
-func loadAgent() error {
-	proc := launchctl("load", agentPlistPath())
-	if proc.code != 0 || !agentLoaded() {
+func loadAgent(spec *serviceSpec) error {
+	proc := launchctl("load", agentPlistPath(spec))
+	if proc.code != 0 || !agentLoaded(spec) {
 		return fmt.Errorf("launchctl load failed: %s\n"+
 			"  (a LaunchAgent needs a logged-in desktop session)",
 			strings.TrimSpace(proc.stderr))
@@ -166,40 +179,42 @@ func loadAgent() error {
 	return nil
 }
 
-func requireAgent() error {
-	if !fileExists(agentPlistPath()) {
-		return fmt.Errorf("LaunchAgent not installed; " +
-			"run `llamactl service init` first")
+func requireAgent(spec *serviceSpec) error {
+	if !fileExists(agentPlistPath(spec)) {
+		return fmt.Errorf("LaunchAgent not installed; "+
+			"run `llamactl %s init` first", spec.command())
 	}
 	return nil
 }
 
 func darwinInit(a *app, opts *command) (int, error) {
+	spec := routerSpec()
 	args, err := routerArgs(opts)
 	if err != nil {
 		return 0, err
 	}
-	if err := unloadAgent(a); err != nil {
+	if err := unloadAgent(a, spec); err != nil {
 		return 0, err
 	}
-	if err := writePlist(args); err != nil {
+	if err := writePlist(spec, args); err != nil {
 		return 0, err
 	}
-	if err := loadAgent(); err != nil {
+	if err := loadAgent(spec); err != nil {
 		return 0, err
 	}
 	fmt.Fprintf(a.out,
 		"installed %s\nstart the router with: llamactl service start\n",
-		agentPlistPath())
+		agentPlistPath(spec))
 	return 0, nil
 }
 
 func darwinStart(a *app, b serviceBackend) (int, error) {
-	if err := requireAgent(); err != nil {
+	spec := routerSpec()
+	if err := requireAgent(spec); err != nil {
 		return 0, err
 	}
 	host, port := a.agentAddress()
-	if !agentRunning() {
+	if !agentRunning(spec) {
 		stopLegacyService()
 		stillInUse := true
 		for i := 0; i < 20; i++ {
@@ -214,23 +229,24 @@ func darwinStart(a *app, b serviceBackend) (int, error) {
 				"port %d is already in use "+
 					"(check with `lsof -i :%d`)", port, port)
 		}
-		if !agentLoaded() {
-			if err := loadAgent(); err != nil {
+		if !agentLoaded(spec) {
+			if err := loadAgent(spec); err != nil {
 				return 0, err
 			}
 		}
-		proc := launchctl("kickstart", launchdTarget())
+		proc := launchctl("kickstart", launchdTarget(spec))
 		if proc.code != 0 {
 			return 0, fmt.Errorf("launchctl kickstart failed: %s",
 				strings.TrimSpace(proc.stderr))
 		}
 	}
-	return a.waitHealthy(b, host, port), nil
+	return a.waitHealthy(b, spec, host, port), nil
 }
 
 func darwinStop(a *app) (int, error) {
+	spec := routerSpec()
 	stopLegacyService()
-	if err := unloadAgent(a); err != nil {
+	if err := unloadAgent(a, spec); err != nil {
 		return 0, err
 	}
 	fmt.Fprintln(a.out, "router stopped")
@@ -238,43 +254,145 @@ func darwinStop(a *app) (int, error) {
 }
 
 func darwinRestart(a *app, b serviceBackend) (int, error) {
-	if err := requireAgent(); err != nil {
+	spec := routerSpec()
+	if err := requireAgent(spec); err != nil {
 		return 0, err
 	}
-	if !agentLoaded() {
-		if err := loadAgent(); err != nil {
+	if !agentLoaded(spec) {
+		if err := loadAgent(spec); err != nil {
 			return 0, err
 		}
 	}
-	proc := launchctl("kickstart", "-k", launchdTarget())
+	proc := launchctl("kickstart", "-k", launchdTarget(spec))
 	if proc.code != 0 {
 		return 0, fmt.Errorf("launchctl kickstart failed: %s",
 			strings.TrimSpace(proc.stderr))
 	}
 	host, port := a.agentAddress()
-	return a.waitHealthy(b, host, port), nil
+	return a.waitHealthy(b, spec, host, port), nil
 }
 
 var statusLineRE = regexp.MustCompile(
 	`^\t(state|pid|last exit code) = `)
 
-func darwinStatus(a *app) (int, error) {
-	proc := launchctl("print", launchdTarget())
+func darwinStatusFor(a *app, spec *serviceSpec) (int, error) {
+	proc := launchctl("print", launchdTarget(spec))
 	if proc.code == 0 {
-		fmt.Fprintf(a.out, "LaunchAgent %s: loaded\n", agentLabel)
+		fmt.Fprintf(a.out, "LaunchAgent %s: loaded\n", spec.label)
 		for _, line := range splitLines(proc.stdout) {
 			if statusLineRE.MatchString(line) {
 				fmt.Fprintf(a.out, "  %s\n", strings.TrimSpace(line))
 			}
 		}
 	} else {
-		fmt.Fprintf(a.out, "LaunchAgent %s: not loaded\n", agentLabel)
+		fmt.Fprintf(a.out, "LaunchAgent %s: not loaded\n", spec.label)
 	}
 	return proc.code, nil
 }
 
+func darwinStatus(a *app) (int, error) {
+	return darwinStatusFor(a, routerSpec())
+}
+
+func darwinConductorInit(a *app, opts *command) (int, error) {
+	spec := conductorSpec()
+	args, err := conductorArgs(opts)
+	if err != nil {
+		return 0, err
+	}
+	if err := unloadAgent(a, spec); err != nil {
+		return 0, err
+	}
+	if err := writePlist(spec, args); err != nil {
+		return 0, err
+	}
+	if err := loadAgent(spec); err != nil {
+		return 0, err
+	}
+	fmt.Fprintf(a.out,
+		"installed %s\nstart conductor with: llamactl conductor start\n",
+		agentPlistPath(spec))
+	return 0, nil
+}
+
+func darwinConductorStart(a *app, b serviceBackend,
+	opts *command) (int, error) {
+	spec := conductorSpec()
+	if err := requireAgent(spec); err != nil {
+		return 0, err
+	}
+	host, port, err := a.conductorListen(opts)
+	if err != nil {
+		return 0, err
+	}
+	if !agentRunning(spec) {
+		if portInUse(host, port) {
+			return 0, fmt.Errorf(
+				"port %d is already in use "+
+					"(check with `lsof -i :%d`)", port, port)
+		}
+		if !agentLoaded(spec) {
+			if err := loadAgent(spec); err != nil {
+				return 0, err
+			}
+		}
+		proc := launchctl("kickstart", launchdTarget(spec))
+		if proc.code != 0 {
+			return 0, fmt.Errorf("launchctl kickstart failed: %s",
+				strings.TrimSpace(proc.stderr))
+		}
+	}
+	return a.waitHealthy(b, spec, host, port), nil
+}
+
+func darwinConductorStop(a *app) (int, error) {
+	spec := conductorSpec()
+	if err := unloadAgent(a, spec); err != nil {
+		return 0, err
+	}
+	fmt.Fprintln(a.out, "conductor stopped")
+	return 0, nil
+}
+
+func darwinConductorRestart(a *app, b serviceBackend,
+	opts *command) (int, error) {
+	spec := conductorSpec()
+	if err := requireAgent(spec); err != nil {
+		return 0, err
+	}
+	host, port, err := a.conductorListen(opts)
+	if err != nil {
+		return 0, err
+	}
+	if !agentLoaded(spec) {
+		if err := loadAgent(spec); err != nil {
+			return 0, err
+		}
+	}
+	proc := launchctl("kickstart", "-k", launchdTarget(spec))
+	if proc.code != 0 {
+		return 0, fmt.Errorf("launchctl kickstart failed: %s",
+			strings.TrimSpace(proc.stderr))
+	}
+	return a.waitHealthy(b, spec, host, port), nil
+}
+
 func (d *darwinBackend) runService(a *app, action string,
 	opts *command) (int, error) {
+	spec := d.serviceSpec()
+	if spec.name == "conductor" {
+		switch action {
+		case "init":
+			return darwinConductorInit(a, opts)
+		case "start":
+			return darwinConductorStart(a, d, opts)
+		case "stop":
+			return darwinConductorStop(a)
+		case "restart":
+			return darwinConductorRestart(a, d, opts)
+		}
+		return darwinStatusFor(a, spec)
+	}
 	switch action {
 	case "init":
 		return darwinInit(a, opts)

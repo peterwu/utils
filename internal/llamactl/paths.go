@@ -28,22 +28,31 @@ func defaultPreset() string {
 	return filepath.Join(homeDir(), ".config", "llama", "models.ini")
 }
 
-func agentPlistPath() string {
-	return filepath.Join(homeDir(), "Library", "LaunchAgents",
-		agentLabel+".plist")
-}
-
-func agentLogPath() string {
+func routerLogPath() string {
 	return filepath.Join(homeDir(), "Library", "Logs", "llamactl",
 		"router.log")
 }
 
-func unitPath() string {
+func conductorLogPath() string {
+	return filepath.Join(homeDir(), "Library", "Logs", "conductor",
+		"conductor.log")
+}
+
+func agentPlistPath(spec *serviceSpec) string {
+	return filepath.Join(homeDir(), "Library", "LaunchAgents",
+		spec.label+".plist")
+}
+
+func agentLogPath(spec *serviceSpec) string {
+	return spec.logPath()
+}
+
+func unitPath(spec *serviceSpec) string {
 	base := os.Getenv("XDG_CONFIG_HOME")
 	if base == "" {
 		base = filepath.Join(homeDir(), ".config")
 	}
-	return filepath.Join(base, "systemd", "user", unitName)
+	return filepath.Join(base, "systemd", "user", spec.unitName)
 }
 
 func fileExists(path string) bool {

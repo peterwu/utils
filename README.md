@@ -26,16 +26,28 @@ Control a local llama.cpp router service and its models preset:
 install, start, stop, restart, and status the service (macOS
 LaunchAgent or Linux systemd user unit), add, list, and remove preset
 models with detected parameters, and load and unload models in the
-running router. A port of the Python `llamactl` from my dotfiles
-(`llama.cpp/llamactl`).
+running router. Also manages the local conductor service lifecycle:
+init, start, stop, restart, and status as a macOS LaunchAgent or
+Linux systemd user unit. A port of the Python `llamactl` from my
+dotfiles (`llama.cpp/llamactl`), extended with native conductor
+support.
 
-- Commands: `service init|start|stop|restart|status` and
-  `model add|list|remove|load|unload`.
-- Requirements: `llama` (Homebrew `llama.cpp`) on `PATH`; macOS or
-  Linux for service management.
+- Commands: `service init|start|stop|restart|status`,
+  `model add|list|remove|load|unload`, and
+  `conductor init|start|stop|restart|status`.
+- Conductor config: `llamactl conductor init [--config PATH]` stores
+  `PATH` expanded and absolute in the unit; lifecycle actions reuse
+  the installed `-config` argument, else
+  `$XDG_CONFIG_HOME/conductor/conductor.json` when `XDG_CONFIG_HOME`
+  is absolute, else `~/.config/conductor/conductor.json`. Missing or
+  invalid JSON falls back to `127.0.0.1:18686`; a malformed `listen`
+  value is an error.
+- Requirements: `llama` (Homebrew `llama.cpp`) on `PATH` for the
+  router; `conductor` on `PATH` for `conductor init`; macOS or Linux
+  for service and conductor management.
 - Layout: `cmd/llamactl`, `internal/llamactl` with one file per
-  subsystem: CLI, service, router client, GGUF parsing, Hugging Face
-  cache lookup, memory fit, and preset editing.
+  subsystem: CLI, service, conductor, router client, GGUF parsing,
+  Hugging Face cache lookup, memory fit, and preset editing.
 
 ### dotsync
 
@@ -83,8 +95,8 @@ llamactl's bash completion is installed the same way (to
 
 ## Design notes
 
-All three programs are faithful ports of their Python originals: same
-CLI flags, behavior, output, and exit codes. Two deliberate
+All three programs began as faithful ports of their Python originals:
+same CLI flags, behavior, output, and exit codes. Deliberate
 differences:
 
 - The llamactl help text is Go-idiomatic instead of a byte-for-byte
@@ -96,8 +108,13 @@ differences:
   (`service_darwin.go`, `service_linux.go`), so both Linux and macOS
   are supported from one codebase; `make check-cross` keeps both
   targets compiling.
+- Conductor support (`llamactl conductor`) is the first native
+  (non-ported) feature; the Python original has no conductor command.
+  Its top-level usage, help command list, and invalid-choice error
+  text therefore include `conductor`, intentionally diverging from
+  the Python reference.
 
-External dependencies are unchanged from the Python versions: vimcat
-needs `vim` and `cat`, llamactl needs `llama` plus `launchctl`
-(macOS) or `systemctl` and `journalctl` (Linux), and dotsync has no
-external dependencies.
+External dependencies: vimcat needs `vim` and `cat`, llamactl needs
+`llama` plus `launchctl` (macOS) or `systemctl` and `journalctl`
+(Linux), plus `conductor` on `PATH` for `conductor init`, and dotsync
+has no external dependencies.

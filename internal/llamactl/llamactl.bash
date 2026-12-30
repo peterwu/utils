@@ -37,7 +37,7 @@ _llamactl() {
     action=${words[2]}
 
     case $prev in
-        --preset)
+        --preset|--config)
             compopt -o filenames 2>/dev/null
             local IFS=$'\n'
             COMPREPLY=($(compgen -f -- "$cur"))
@@ -47,17 +47,20 @@ _llamactl() {
     esac
 
     if (( i == 1 )); then
-        opts="service model --help"
+        opts="service model conductor --help"
     elif (( i == 2 )); then
         case $cmd in
-            service) opts="init start stop restart status --help" ;;
-            model)   opts="add list remove load unload --help" ;;
+            service)   opts="init start stop restart status --help" ;;
+            model)     opts="add list remove load unload --help" ;;
+            conductor) opts="init start stop restart status --help" ;;
         esac
     else
         case "$cmd $action" in
             "service init")   opts="--host --port --preset --models-max --models-memory-margin --fit-target --sleep-idle-seconds --spec-default --no-spec-default" ;;
             "service status") opts="--host --port" ;;
             "service "*)      ;;
+            "conductor init") opts="--config" ;;
+            "conductor "*)    ;;
             "model add")      opts="--ctx --largest --preset --host --port --fit-target-mib --skip-download --dry-run --explicit-paths" ;;
             "model list")     opts="--preset --host --port" ;;
             "model remove"|"model load"|"model unload")
@@ -70,7 +73,10 @@ _llamactl() {
                     opts=$(_llamactl_models "${preset:-$(_llamactl_preset)}")
                 fi ;;
         esac
-        [[ ($cmd == service || $cmd == model) && $cur == -* ]] && opts+=" --help"
+        if [[ $cmd == service || $cmd == model || $cmd == conductor ]] &&
+            [[ $cur == -* ]]; then
+            opts+=" --help"
+        fi
     fi
 
     local IFS=$' \t\n'

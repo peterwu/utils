@@ -46,7 +46,7 @@ func TestBuildUnitExactAndParseRoundTrip(t *testing.T) {
 		{"LLAMA_CACHE", "/cache"},
 		{"HF_TOKEN", "a$b%c"},
 	}
-	unit := buildUnit(args, env)
+	unit := buildUnit(routerSpec(), args, env)
 	want := "[Unit]\n" +
 		"Description=llama.cpp router (managed by llamactl)\n\n" +
 		"[Service]\n" +
@@ -91,7 +91,7 @@ func TestBuildUnitExactAndParseRoundTrip(t *testing.T) {
 
 func TestUnitNewlineAndUnquotedArgs(t *testing.T) {
 	args := []string{"line1\nline2", "100%\\"}
-	unit := buildUnit(args, nil)
+	unit := buildUnit(routerSpec(), args, nil)
 	parsed, ok := parseExecStartUnit(unit)
 	if !ok {
 		t.Fatal("missing ExecStart")

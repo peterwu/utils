@@ -146,12 +146,12 @@ func TestLinuxBackendUnitArgsAndEnv(t *testing.T) {
 	if rc != 0 || errBuf != "" {
 		t.Fatalf("init rc=%d err=%q out=%q", rc, errBuf, out)
 	}
-	wantOut := "installed " + unitPath() + "\n" +
+	wantOut := "installed " + unitPath(routerSpec()) + "\n" +
 		"start the router with: llamactl service start\n"
 	if out != wantOut {
 		t.Errorf("out = %q, want %q", out, wantOut)
 	}
-	info, err := os.Stat(unitPath())
+	info, err := os.Stat(unitPath(routerSpec()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestLinuxBackendUnitArgsAndEnv(t *testing.T) {
 		t.Errorf("unrelated env var was saved: %#v", saved)
 	}
 
-	if err := os.Remove(unitPath()); err != nil {
+	if err := os.Remove(unitPath(routerSpec())); err != nil {
 		t.Fatal(err)
 	}
 	if got := b.arguments(); got != nil {
@@ -196,11 +196,11 @@ func TestLinuxBackendUnitArgsAndEnv(t *testing.T) {
 	if got := b.savedEnv(); len(got) != 0 {
 		t.Errorf("missing unit savedEnv = %#v", got)
 	}
-	if err := os.MkdirAll(filepath.Dir(unitPath()),
+	if err := os.MkdirAll(filepath.Dir(unitPath(routerSpec())),
 		0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(unitPath(), []byte(
+	if err := os.WriteFile(unitPath(routerSpec()), []byte(
 		"[Service]\nWorkingDirectory=%h\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestLinuxServiceInitStatusAndStop(t *testing.T) {
 		"--port", strconv.Itoa(healthPort), "--preset", preset,
 	}
 	outText, errText, rc := runPlatformTestApp(args...)
-	wantOut := "installed " + unitPath() + "\n" +
+	wantOut := "installed " + unitPath(routerSpec()) + "\n" +
 		"start the router with: llamactl service start\n"
 	if rc != 0 || errText != "" || outText != wantOut {
 		t.Fatalf("init rc=%d out=%q err=%q",
@@ -306,7 +306,7 @@ func TestLinuxServiceInitStatusAndStop(t *testing.T) {
 			rc, outText, errText)
 	}
 
-	if err := os.Remove(unitPath()); err != nil {
+	if err := os.Remove(unitPath(routerSpec())); err != nil {
 		t.Fatal(err)
 	}
 	outText, errText, rc = runPlatformTestApp("service", "stop")
@@ -417,7 +417,7 @@ func TestLinuxServiceErrors(t *testing.T) {
 	if rc != 0 || errText != "" {
 		t.Fatalf("init rc=%d err=%q", rc, errText)
 	}
-	unit := unitPath()
+	unit := unitPath(routerSpec())
 	llamaLog := tools.llamaLog
 	if err := os.Remove(llamaLog); err != nil &&
 		!os.IsNotExist(err) {
@@ -475,14 +475,14 @@ func TestLinuxServiceErrors(t *testing.T) {
 
 func TestLinuxUnitActiveAndLogHint(t *testing.T) {
 	newFakeLinuxTools(t)
-	if unitActive() {
+	if unitActive(routerSpec()) {
 		t.Error("unitActive true before state file")
 	}
 	if err := os.WriteFile(os.Getenv("FAKE_SYSTEMCTL_STATE"),
 		[]byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !unitActive() {
+	if !unitActive(routerSpec()) {
 		t.Error("unitActive false with state file")
 	}
 	b := &linuxBackend{}

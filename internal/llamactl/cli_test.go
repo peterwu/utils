@@ -42,10 +42,12 @@ func TestGoldenTopAndMiddleHelp(t *testing.T) {
 					"models preset.",
 				"",
 				"Commands:",
-				"  service  init/start/stop/restart/status the "+
-					"service",
-				"  model    add, list, remove, load, or unload "+
-					"models",
+				"  service  init/start/stop/restart/status "+
+					"the service",
+				"  model    add, list, remove, load, or "+
+					"unload models",
+				"  conductor  init/start/stop/restart/status "+
+					"the conductor service",
 				"",
 				"Options:",
 				"  -h, --help  show this help message and exit",
@@ -332,7 +334,8 @@ func TestCLIParseErrors(t *testing.T) {
 			name: "unknown command", args: []string{"frob"},
 			usage: topUsage, context: "",
 			msg: "argument command: invalid choice: 'frob' " +
-				"(choose from 'service', 'model')",
+				"(choose from 'service', 'model', " +
+				"'conductor')",
 		},
 		{
 			name:  "missing service action",

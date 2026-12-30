@@ -15,6 +15,43 @@ import (
 	"time"
 )
 
+// serviceSpec describes a managed service's platform identity.
+type serviceSpec struct {
+	name       string
+	label      string
+	unitName   string
+	logPath    func() string
+	healthPath string
+	env        func() []envPair
+	unitDesc   string
+}
+
+func routerSpec() *serviceSpec {
+	return &serviceSpec{
+		name:       "router",
+		label:      agentLabel,
+		unitName:   unitName,
+		logPath:    routerLogPath,
+		healthPath: "/health",
+		env:        routerEnv,
+		unitDesc:   "llama.cpp router (managed by llamactl)",
+	}
+}
+
+func (s *serviceSpec) command() string {
+	if s.name == "router" {
+		return "service"
+	}
+	return s.name
+}
+
+func (s *serviceSpec) envPairs() []envPair {
+	if s.env == nil {
+		return nil
+	}
+	return s.env()
+}
+
 // serviceBackend abstracts the platform-specific service manager.
 type serviceBackend interface {
 	tool() string
@@ -81,10 +118,14 @@ func runInteractive(name string, args []string, stdin io.Reader,
 }
 
 func (a *app) backendOrNil() serviceBackend {
+	return a.backendOrNilFor(routerSpec())
+}
+
+func (a *app) backendOrNilFor(spec *serviceSpec) serviceBackend {
 	if a.backend != nil {
 		return a.backend
 	}
-	b, err := newPlatformBackend(a)
+	b, err := newPlatformBackend(a, spec)
 	if err != nil {
 		return nil
 	}
@@ -95,7 +136,7 @@ func (a *app) cmdService(cmd *command) (int, error) {
 	b := a.backend
 	if b == nil {
 		var err error
-		b, err = newPlatformBackend(a)
+		b, err = newPlatformBackend(a, routerSpec())
 		if err != nil {
 			return 0, err
 		}
@@ -119,6 +160,11 @@ func connectHost(host string) string {
 		return "127.0.0.1"
 	case "::":
 		return "[::1]"
+	}
+	if strings.Contains(host, ":") &&
+		!(strings.HasPrefix(host, "[") &&
+			strings.HasSuffix(host, "]")) {
+		return "[" + host + "]"
 	}
 	return host
 }
@@ -171,16 +217,26 @@ func routerArgs(opts *command) ([]string, error) {
 	return args, nil
 }
 
-func (a *app) waitHealthy(b serviceBackend, host string, port int) int {
+func (a *app) serviceHealthy(spec *serviceSpec, host string,
+	port int) bool {
+	if spec.healthPath == "/health" {
+		return a.routerHealthy(host, port)
+	}
+	return a.pathHealthy(host, port, spec.healthPath)
+}
+
+func (a *app) waitHealthy(b serviceBackend, spec *serviceSpec,
+	host string, port int) int {
 	deadline := time.Now().Add(startTimeoutSeconds * time.Second)
 	for time.Now().Before(deadline) {
-		if a.routerHealthy(connectHost(host), port) {
+		if a.serviceHealthy(spec, connectHost(host), port) {
 			hint := ""
 			if b != nil {
 				hint = b.logHint()
 			}
-			fmt.Fprintf(a.out, "router running on http://%s:%d\nlog: %s\n",
-				connectHost(host), port, hint)
+			fmt.Fprintf(a.out,
+				"%s running on http://%s:%d\nlog: %s\n",
+				spec.name, connectHost(host), port, hint)
 			return 0
 		}
 		a.sleepFor(500 * time.Millisecond)
@@ -189,21 +245,25 @@ func (a *app) waitHealthy(b serviceBackend, host string, port int) int {
 	if b != nil {
 		hint = b.logHint()
 	}
-	fmt.Fprintf(a.err, "error: router not healthy after %ds; see %s\n",
-		startTimeoutSeconds, hint)
+	fmt.Fprintf(a.err,
+		"error: %s not healthy after %ds; see %s\n",
+		spec.name, startTimeoutSeconds, hint)
 	return 1
 }
 
-func (a *app) agentArguments() []string {
-	b := a.backendOrNil()
+func (a *app) backendArguments(spec *serviceSpec) []string {
+	b := a.backendOrNilFor(spec)
 	if b == nil {
 		return nil
 	}
 	return b.arguments()
 }
 
-func (a *app) agentOption(flag string) (string, bool) {
-	args := a.agentArguments()
+func (a *app) agentArguments() []string {
+	return a.backendArguments(routerSpec())
+}
+
+func optionFromArgs(args []string, flag string) (string, bool) {
 	if len(args) == 0 {
 		return "", false
 	}
@@ -216,6 +276,15 @@ func (a *app) agentOption(flag string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func (a *app) backendOption(spec *serviceSpec,
+	flag string) (string, bool) {
+	return optionFromArgs(a.backendArguments(spec), flag)
+}
+
+func (a *app) agentOption(flag string) (string, bool) {
+	return a.backendOption(routerSpec(), flag)
 }
 
 func (a *app) agentAddress() (string, int) {

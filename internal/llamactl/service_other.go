@@ -7,7 +7,8 @@ import (
 	"runtime"
 )
 
-func newPlatformBackend(a *app) (serviceBackend, error) {
+func newPlatformBackend(a *app,
+	spec *serviceSpec) (serviceBackend, error) {
 	return nil, fmt.Errorf(
 		"service commands support macOS and Linux, not %s",
 		runtime.GOOS)

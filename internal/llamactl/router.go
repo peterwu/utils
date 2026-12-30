@@ -98,6 +98,17 @@ func (a *app) routerRequest(host string, port int, path string,
 	return result, nil
 }
 
+func (a *app) pathHealthy(host string, port int, path string) bool {
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(routerURL(host, port, path))
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode >= 200 && resp.StatusCode < 300
+}
+
 func (a *app) routerHealthy(host string, port int) bool {
 	res, err := a.routerRequest(host, port, "/health", nil,
 		3*time.Second, "")
