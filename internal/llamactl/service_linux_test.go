@@ -168,7 +168,7 @@ func TestLinuxBackendUnitArgsAndEnv(t *testing.T) {
 	wantArgs := []string{
 		llamaPath, "serve", "--host", "127.0.0.1",
 		"--port", "10099", "--models-preset", absPreset,
-		"--models-max", "0", "--models-memory-margin", "1024",
+		"--models-max", "2", "--models-memory-margin", "256",
 		"--fit-target", "1024", "--sleep-idle-seconds", "1800",
 		"--spec-default",
 	}

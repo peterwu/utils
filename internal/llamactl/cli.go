@@ -190,11 +190,13 @@ func serviceInitSpec() *actionSpec {
 			{name: "models-max", metavar: "MODELS_MAX",
 				kind: flagInt,
 				help: "max loaded models, 0 = unlimited " +
-					"(default: 0)"},
+					"(default: " +
+					strconv.Itoa(defaultModelsMax) + ")"},
 			{name: "models-memory-margin",
 				metavar: "MODELS_MEMORY_MARGIN",
 				kind:    flagInt,
-				help:    "MiB kept free (default: 1024)"},
+				help: "MiB kept free (default: " +
+					strconv.Itoa(defaultMemoryMargin) + ")"},
 			{name: "fit-target", metavar: "FIT_TARGET",
 				kind: flagInt,
 				help: "MiB margin for --fit per device " +

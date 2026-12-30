@@ -220,9 +220,9 @@ func TestGoldenActionHelpIncludesAllFlags(t *testing.T) {
 				"  --port PORT  port to bind (default: 9931)",
 				presetInit,
 				"  --models-max MODELS_MAX  max loaded models, "+
-					"0 = unlimited (default: 0)",
+					"0 = unlimited (default: 2)",
 				"  --models-memory-margin MODELS_MEMORY_MARGIN  "+
-					"MiB kept free (default: 1024)",
+					"MiB kept free (default: 256)",
 				"  --fit-target FIT_TARGET  MiB margin for "+
 					"--fit per device (default: 1024)",
 				"  --sleep-idle-seconds SLEEP_IDLE_SECONDS  "+

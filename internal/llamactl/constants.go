@@ -3,8 +3,8 @@ package llamactl
 const (
 	defaultHost         = "127.0.0.1"
 	defaultPort         = 9931
-	defaultModelsMax    = 0
-	defaultMemoryMargin = 1024
+	defaultModelsMax    = 2
+	defaultMemoryMargin = 256
 	defaultFitTarget    = 1024
 	defaultSleepIdle    = 1800
 	defaultCtxCap       = 32768
