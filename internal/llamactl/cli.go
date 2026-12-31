@@ -16,7 +16,6 @@ type command struct {
 	host   string
 	port   int
 	preset string
-	config string
 
 	modelsMax     int
 	memoryMargin  int
@@ -68,8 +67,7 @@ type actionSpec struct {
 
 var negativeNumberRE = regexp.MustCompile(`^-\d+$|^-\d*\.\d+$`)
 
-const topUsage = `usage: llamactl [-h] ` +
-	`{service,model,conductor} ...
+const topUsage = `usage: llamactl [-h] {service,model} ...
 `
 
 const serviceUsage = `usage: llamactl service [-h] ` +
@@ -78,14 +76,6 @@ const serviceUsage = `usage: llamactl service [-h] ` +
 
 const modelUsage = `usage: llamactl model [-h] ` +
 	`{add,list,remove,load,unload} ...
-`
-
-const conductorUsage = `usage: llamactl conductor [-h] ` +
-	`{init,start,stop,restart,status} ...
-`
-
-const conductorInitUsage = `usage: llamactl conductor init [-h] ` +
-	`[--config PATH]
 `
 
 const serviceInitUsage = `usage: llamactl service init [-h] ` +
@@ -146,30 +136,6 @@ func routerHostHelp() string {
 func routerPortHelp() string {
 	return "router port (default: installed service port, else " +
 		strconv.Itoa(defaultPort) + ")"
-}
-
-func conductorConfigHelp() string {
-	return "conductor config file (default: " +
-		defaultConductorConfigPath() + ")"
-}
-
-func conductorInitSpec() *actionSpec {
-	return &actionSpec{
-		path:    " conductor init",
-		usage:   conductorInitUsage,
-		summary: "install the LaunchAgent or systemd unit",
-		flags: []flagSpec{
-			{name: "config", metavar: "PATH",
-				kind: flagString, help: conductorConfigHelp()},
-		},
-	}
-}
-
-func emptyConductorActionSpec(name string) *actionSpec {
-	return &actionSpec{
-		path:  " conductor " + name,
-		usage: "usage: llamactl conductor " + name + " [-h]\n",
-	}
 }
 
 func serviceInitSpec() *actionSpec {
@@ -365,12 +331,6 @@ func actionSpecFor(level, action string) *actionSpec {
 		}
 		return emptyActionSpec(action)
 	}
-	if level == "conductor" {
-		if action == "init" {
-			return conductorInitSpec()
-		}
-		return emptyConductorActionSpec(action)
-	}
 	switch action {
 	case "add":
 		return modelAddSpec()
@@ -435,8 +395,6 @@ func applyFlag(cmd *command, spec flagSpec, value string) error {
 		cmd.port = n
 	case "preset":
 		cmd.preset = value
-	case "config":
-		cmd.config = value
 	case "models-max":
 		n, err := parseCLIInt(value)
 		if err != nil {
@@ -685,9 +643,6 @@ func parseMiddle(level string, args []string) (string, []string,
 		usage = modelUsage
 		path = " model"
 		choices = []string{"add", "list", "remove", "load", "unload"}
-	} else if level == "conductor" {
-		usage = conductorUsage
-		path = " conductor"
 	}
 	var extras []string
 	action := ""
@@ -772,14 +727,12 @@ func parseArgs(args []string) (*command, string, *parseError) {
 			msg: "the following arguments are required: command",
 		}
 	}
-	if cmdName != "service" && cmdName != "model" &&
-		cmdName != "conductor" {
+	if cmdName != "service" && cmdName != "model" {
 		return nil, "", &parseError{
 			usage: topUsage, context: "",
 			msg: fmt.Sprintf(
 				"argument command: invalid choice: %s "+
-					"(choose from 'service', 'model', "+
-					"'conductor')",
+					"(choose from 'service', 'model')",
 				pyReprString(cmdName)),
 		}
 	}
@@ -817,9 +770,7 @@ func topHelp() string {
 		"Control the local llama.cpp service and models preset.\n\n" +
 		"Commands:\n" +
 		"  service  init/start/stop/restart/status the service\n" +
-		"  model    add, list, remove, load, or unload models\n" +
-		"  conductor  init/start/stop/restart/status the " +
-		"conductor service\n\n" +
+		"  model    add, list, remove, load, or unload models\n\n" +
 		"Options:\n" +
 		"  -h, --help  show this help message and exit\n"
 }
@@ -833,17 +784,6 @@ func middleHelp(level string) string {
 			"  stop     stop the service\n" +
 			"  restart  restart the installed service\n" +
 			"  status   show service state and router models\n\n" +
-			"Options:\n" +
-			"  -h, --help  show this help message and exit\n"
-	}
-	if level == "conductor" {
-		return "Usage: llamactl conductor <action> [options]\n\n" +
-			"Actions:\n" +
-			"  init     install the LaunchAgent or systemd unit\n" +
-			"  start    start the installed conductor service\n" +
-			"  stop     stop the conductor service\n" +
-			"  restart  restart the installed conductor service\n" +
-			"  status   show conductor state and health\n\n" +
 			"Options:\n" +
 			"  -h, --help  show this help message and exit\n"
 	}

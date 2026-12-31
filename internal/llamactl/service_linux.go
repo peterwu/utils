@@ -155,76 +155,9 @@ func systemdStop(a *app) (int, error) {
 	return 0, nil
 }
 
-func linuxConductorInit(a *app, opts *command) (int, error) {
-	spec := conductorSpec()
-	args, err := conductorArgs(opts)
-	if err != nil {
-		return 0, err
-	}
-	if fileExists(unitPath(spec)) {
-		if _, err := systemctl("stop", spec.unitName); err != nil {
-			return 0, err
-		}
-	}
-	unit := buildUnit(spec, args, spec.envPairs())
-	if err := writePrivate(unitPath(spec), []byte(unit)); err != nil {
-		return 0, err
-	}
-	if _, err := systemctl("daemon-reload"); err != nil {
-		return 0, err
-	}
-	fmt.Fprintf(a.out,
-		"installed %s\nstart conductor with: llamactl conductor start\n",
-		unitPath(spec))
-	lingerHint(a, spec)
-	return 0, nil
-}
-
-func linuxConductorStop(a *app) (int, error) {
-	spec := conductorSpec()
-	if fileExists(unitPath(spec)) {
-		if _, err := systemctl("stop", spec.unitName); err != nil {
-			return 0, err
-		}
-	}
-	fmt.Fprintln(a.out, "conductor stopped")
-	return 0, nil
-}
-
 func (l *linuxBackend) runService(a *app, action string,
 	opts *command) (int, error) {
 	spec := l.serviceSpec()
-	if spec.name == "conductor" {
-		if action == "init" {
-			return linuxConductorInit(a, opts)
-		}
-		if action == "status" {
-			return systemdStatusFor(a, spec)
-		}
-		if action == "stop" {
-			return linuxConductorStop(a)
-		}
-		if !fileExists(unitPath(spec)) {
-			return 0, fmt.Errorf("systemd service not installed; "+
-				"run `llamactl %s init` first", spec.command())
-		}
-		host, port, err := a.conductorListen(opts)
-		if err != nil {
-			return 0, err
-		}
-		if action == "start" && !unitActive(spec) {
-			if portInUse(host, port) {
-				return 0, fmt.Errorf(
-					"port %d is already in use", port)
-			}
-		}
-		runCapture("systemctl",
-			[]string{"--user", "reset-failed", spec.unitName})
-		if _, err := systemctl(action, spec.unitName); err != nil {
-			return 0, err
-		}
-		return a.waitHealthy(l, spec, host, port), nil
-	}
 	if action == "init" {
 		return systemdInit(a, opts)
 	}

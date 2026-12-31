@@ -114,33 +114,6 @@ func buildLlamactlBinary(t *testing.T) string {
 	return binary
 }
 
-// nativeDivergentCLIResult covers the two top-level cases where the
-// native conductor command intentionally diverges from the Python
-// reference (top-level usage and command choices both include
-// conductor).
-func nativeDivergentCLIResult(args []string) (cliResult, bool) {
-	const newTopUsage = "usage: llamactl [-h] " +
-		"{service,model,conductor} ...\n"
-	if len(args) == 0 {
-		return cliResult{
-			errOut: newTopUsage +
-				"llamactl: error: the following arguments " +
-				"are required: command\n",
-			code: 2,
-		}, true
-	}
-	if len(args) == 1 && args[0] == "frob" {
-		return cliResult{
-			errOut: newTopUsage +
-				"llamactl: error: argument command: " +
-				"invalid choice: 'frob' (choose from " +
-				"'service', 'model', 'conductor')\n",
-			code: 2,
-		}, true
-	}
-	return cliResult{}, false
-}
-
 func compareCLIResult(t *testing.T, label string, want,
 	got cliResult) {
 	t.Helper()
@@ -203,10 +176,7 @@ func TestDifferentialCLIAndErrors(t *testing.T) {
 			"--port", portText},
 	}
 	for _, args := range cases {
-		want, native := nativeDivergentCLIResult(args)
-		if !native {
-			want = runPythonCLI(t, python, script, args)
-		}
+		want := runPythonCLI(t, python, script, args)
 		goOut, goErr, goCode := runTestApp(nil, args...)
 		got := cliResult{out: goOut, errOut: goErr, code: goCode}
 		compareCLIResult(t, "args "+strconv.Quote(
@@ -413,10 +383,7 @@ func TestDifferentialBinaryCLI(t *testing.T) {
 	for _, args := range cases {
 		label := "binary args " + strconv.Quote(
 			joinArgsForLabel(args))
-		want, native := nativeDivergentCLIResult(args)
-		if !native {
-			want = runPythonCLI(t, python, script, args)
-		}
+		want := runPythonCLI(t, python, script, args)
 		got := runBinaryCLI(t, binary, args)
 		compareCLIResult(t, label, want, got)
 	}

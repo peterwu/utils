@@ -33,11 +33,6 @@ func routerLogPath() string {
 		"router.log")
 }
 
-func conductorLogPath() string {
-	return filepath.Join(homeDir(), "Library", "Logs", "conductor",
-		"conductor.log")
-}
-
 func agentPlistPath(spec *serviceSpec) string {
 	return filepath.Join(homeDir(), "Library", "LaunchAgents",
 		spec.label+".plist")

@@ -72,8 +72,6 @@ func (a *app) run(args []string) (int, error) {
 	switch cmd.name {
 	case "service":
 		return a.cmdService(cmd)
-	case "conductor":
-		return a.cmdConductor(cmd)
 	}
 	return a.cmdModel(cmd)
 }
