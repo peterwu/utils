@@ -59,6 +59,24 @@ func loadEntries(a *app, ctx *context) ([]entry, error) {
 					src: pyJoin(src, rel), root: root, here: here,
 				}
 			}
+			if isDir(root) {
+				rfiles, err := walkFiles(root, ctx.ignores)
+				if err != nil {
+					return nil, err
+				}
+				for _, file := range rfiles {
+					rel := relativeTo(file, root)
+					dst := pyJoin(root, rel)
+					if _, ok := found[dst]; ok {
+						continue
+					}
+					found[dst] = entryCandidate{
+						src:  pyJoin(src, rel),
+						root: root,
+						here: here,
+					}
+				}
+			}
 		} else if isFile(src) {
 			found[root] = entryCandidate{src, root, here}
 		} else if here && isFile(root) {
